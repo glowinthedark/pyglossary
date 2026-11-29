@@ -28,7 +28,6 @@ directives from the XML source.
 
 from __future__ import annotations
 
-import re
 import typing
 from typing import TYPE_CHECKING, cast
 
@@ -72,6 +71,11 @@ class Reader:
 
 	_html: bool = True
 	_xsl: bool = False
+	_auto_rtl: bool = True
+	_example_padding: int = 10
+	_word_title: bool = False
+	_pron_color: str = "gray"
+	_gram_color: str = "green"
 
 	infoKeyMap = {
 		"full_name": "name",
@@ -84,20 +88,28 @@ class Reader:
 		self._file: io.IOBase = nullBinaryIO
 		self._encoding = "utf-8"
 		self._htmlTr: TransformerType | None = None
-		self._re_span_k = re.compile(
-			'<span class="k">[^<>]*</span>(<br/>)?',
-		)
 
 	def makeTransformer(self) -> None:
 		if self._xsl:
 			from pyglossary.xdxf.xsl_transform import XslXdxfTransformer
 
-			self._htmlTr = XslXdxfTransformer(encoding=self._encoding)
+			self._htmlTr = XslXdxfTransformer(
+				encoding=self._encoding,
+				example_padding=self._example_padding,
+				pron_color=self._pron_color,
+				gram_color=self._gram_color,
+			)
 			return
 
 		from pyglossary.xdxf.py_transform import XdxfTransformer
 
-		self._htmlTr = XdxfTransformer(encoding=self._encoding)
+		self._htmlTr = XdxfTransformer(
+			encoding=self._encoding,
+			auto_rtl=self._auto_rtl,
+			example_padding=self._example_padding,
+			pron_color=self._pron_color,
+			gram_color=self._gram_color,
+		)
 
 	def open(self, filename: str) -> None:
 		# <!DOCTYPE xdxf SYSTEM "http://xdxf.sourceforge.net/xdxf_lousy.dtd">
@@ -136,7 +148,7 @@ class Reader:
 
 	def _setInfoFromElement(self, elem: Element) -> None:
 		# every other tag before </meta_info> or </ar> is considered info
-		if elem.tag == "abbr_def":
+		if elem.tag in {"abbr_def", "abbreviations", "authors", "languages"}:
 			return
 		# in case of multiple <from> or multiple <to> tags, the last one
 		# will be stored.
@@ -189,10 +201,11 @@ class Reader:
 			article.tail = None
 			terms = [toStr(w) for w in self.titles(article)]
 			if self._htmlTr:
+				if not self._word_title:
+					for titleElement in article.findall("k"):
+						article.remove(titleElement)
 				defi = self._htmlTr.transform(article)
 				defiFormat = "h"
-				if len(terms) == 1:
-					defi = self._re_span_k.sub("", defi)
 			else:
 				b_defi = cast("bytes", ET.tostring(article, encoding=self._encoding))
 				defi = b_defi[4:-5].decode(self._encoding).strip()
@@ -236,19 +249,20 @@ class Reader:
 
 		titles: list[str] = []
 		for title_element in article.findall("k"):
-			if title_element.text is None:
-				# TODO: look for <opt> tag?
-				log.warning(f"empty title element: {self.tostring(title_element)}")
-				continue
 			n_opts = len([c for c in title_element if c.tag == "opt"])
 			if n_opts:
-				titles += [
+				new_titles = [
 					self._mktitle(title_element, comb)
 					for j in range(n_opts + 1)
 					for comb in combinations(list(range(n_opts)), j)
 				]
 			else:
-				titles.append(self._mktitle(title_element))
+				new_titles = [self._mktitle(title_element)]
+			new_titles = [title for title in new_titles if title]
+			if not new_titles:
+				log.warning(f"empty title element: {self.tostring(title_element)}")
+				continue
+			titles += new_titles
 
 		return titles
 

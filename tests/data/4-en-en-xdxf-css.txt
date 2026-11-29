@@ -1,0 +1,9 @@
+##name	XDXF CSS Reader Coverage
+##description	Synthetic sample for PyGlossary tests
+##sourceLang	English
+##targetLang	Spanish
+##abbr_k	syn
+##abbr_v	synonym
+##input_file_size	538
+alpha	<!DOCTYPE html><html><head><link rel="stylesheet" href="css/xdxf.css"/></head><body><div class="article"><div class="k">alpha</div><div>    first letter<br/>   </div><br/>  </div><script type="text/javascript" src="js/xdxf.js"></script></body></html>
+beta	<!DOCTYPE html><html><head><link rel="stylesheet" href="css/xdxf.css"/></head><body><div class="article"><div class="k">beta</div><div>    second letter<br/>   </div><br/>  </div><script type="text/javascript" src="js/xdxf.js"></script></body></html>

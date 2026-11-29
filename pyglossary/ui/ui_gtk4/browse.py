@@ -40,12 +40,14 @@ __all__ = ["BrowseButton"]
 class BrowseButton(gtk.Button):
 	"""Browse Button."""
 
-	def __init__(
+	def __init__(  # noqa: PLR0913
 		self,
 		setFilePathFunc: Callable[[str], None],
 		label: str = "Browse",
 		actionSave: bool = False,
 		title: str = "Select File",
+		folderToggle: bool = False,
+		folderOnly: bool = False,
 	) -> None:
 		gtk.Button.__init__(self)
 
@@ -59,6 +61,8 @@ class BrowseButton(gtk.Button):
 		self.actionSave = actionSave
 		self.setFilePathFunc = setFilePathFunc
 		self.title = title
+		self.folderToggle = folderToggle
+		self.folderOnly = folderOnly
 
 		self.connect("clicked", self.onClick)
 
@@ -88,11 +92,63 @@ class BrowseButton(gtk.Button):
 			return
 		self.setFilePathFunc(file.get_path())
 
+	def onFiledialogSelectFolder(
+		self,
+		filedialog: gtk.FileDialog,
+		task: gio.Task,
+	) -> None:
+		try:
+			file = filedialog.select_folder_finish(task)
+		except glib.GError:
+			return
+		if file is None:
+			return
+		self.setFilePathFunc(file.get_path())
+
+	def _runWithFolderToggle(self) -> None:
+		dialog = gtk.FileChooserDialog(
+			title=self.title,
+			transient_for=self.get_root(),
+			action=gtk.FileChooserAction.OPEN,
+		)
+		dialog.add_button("Cancel", gtk.ResponseType.CANCEL)
+		dialog.add_button("Open", gtk.ResponseType.ACCEPT)
+		folderCheck = gtk.CheckButton(label="Select Folder")
+
+		def onToggled(button: gtk.CheckButton) -> None:
+			dialog.set_action(
+				gtk.FileChooserAction.SELECT_FOLDER
+				if button.get_active()
+				else gtk.FileChooserAction.OPEN,
+			)
+
+		folderCheck.connect("toggled", onToggled)
+		dialog.get_content_area().append(folderCheck)
+
+		def onResponse(dlg: gtk.FileChooserDialog, response: int) -> None:
+			if response == gtk.ResponseType.ACCEPT:
+				file = dlg.get_file()
+				if file is not None:
+					self.setFilePathFunc(file.get_path())
+			dlg.destroy()
+
+		dialog.connect("response", onResponse)
+		dialog.show()
+
 	def onClick(self, _widget: gtk.Widget) -> None:
+		if self.folderToggle and not self.actionSave and not self.folderOnly:
+			self._runWithFolderToggle()
+			return
 		dialog = gtk.FileDialog.new()
 		dialog.set_title(self.title)
 		# dialog.set_initial_folder(dir_name)
-		if self.actionSave:
+		if self.folderOnly:
+			dialog.select_folder(
+				parent=self.get_root(),
+				cancellable=None,
+				callback=self.onFiledialogSelectFolder,
+			)
+		elif self.actionSave:
 			dialog.save(
 				parent=self.get_root(),
 				cancellable=None,

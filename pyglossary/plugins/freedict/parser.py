@@ -18,7 +18,7 @@ from pyglossary.langs import langDict
 from .utils import XMLLANG, getLangDesc, tostring
 
 if TYPE_CHECKING:
-	from collections.abc import Iterator
+	from collections.abc import Callable, Iterator
 
 	from pyglossary.stubs.lxml_types import Element
 
@@ -204,6 +204,22 @@ class TransCitCollector:
 		self._rest = Sense()
 		self._gramParts: list[str] = []
 		self._gramIndex: int | None = None
+		self._handlers: dict[
+			str,
+			Callable[[_CitScan, Element], None],
+		] = {
+			f"{TEI}quote": self._handleQuote,
+			f"{TEI}gramGrp": self._handleGramGroup,
+			f"{TEI}note": self._handleNote,
+			f"{TEI}usg": self._handleUsgOrLbl,
+			f"{TEI}lbl": self._handleUsgOrLbl,
+			f"{TEI}pos": self._handleGramPart,
+			f"{TEI}gen": self._handleGramPart,
+			f"{TEI}number": self._handleGramPart,
+			f"{TEI}num": self._handleGramPart,
+			f"{TEI}subc": self._handleGramPart,
+			f"{TEI}cit": self._handleNestedCit,
+		}
 
 	def collect(self, cit: Element) -> TransCit:
 		blocks = self._collectBlocks(cit)
@@ -222,7 +238,7 @@ class TransCitCollector:
 			scan.blocks[0].tags = scan.tags + scan.blocks[0].tags
 		return scan.blocks
 
-	def _handleChild(self, scan: _CitScan, child: str | Element) -> None:  # noqa: PLR0912
+	def _handleChild(self, scan: _CitScan, child: str | Element) -> None:
 		if isinstance(child, str):
 			text = child.strip()
 			if text:
@@ -233,50 +249,42 @@ class TransCitCollector:
 		if child.__class__.__name__ == "_Comment":
 			return
 
-		if child.tag == f"{TEI}quote":
-			self._flushText(scan)
-			scan.blocks.append(self._parser._parseBlock(child))
-			return
-
-		if child.tag == f"{TEI}gramGrp":
-			group = self._parser._parseGramGroup(child)
-			if group is not None:
-				self._rest.gramGroups.append(group)
-			return
-
-		if child.tag == f"{TEI}note":
-			self._rest.notes.append(self._parser._parseInlineNodes(child))
-			return
-
-		if child.tag in {f"{TEI}usg", f"{TEI}lbl"}:
-			# <usg> is kept here (not in the rest sense) because it gives the
-			# domain/context of the translation, e.g. "[archaic] word", so it
-			# must come first.
-			if _elementText(child):
-				scan.tags.append(
-					self._parser._parseTag(child, self._parser._tagKind(child)),
-				)
-			return
-
-		if child.tag in {
-			f"{TEI}pos",
-			f"{TEI}gen",
-			f"{TEI}number",
-			f"{TEI}num",
-			f"{TEI}subc",
-		}:
-			part = self._parser.normalizeGramGrpChild(child)
-			if part:
-				if self._gramIndex is None:
-					self._gramIndex = len(self._rest.gramGroups)
-				self._gramParts.append(part)
-			return
-
-		if child.tag == f"{TEI}cit":
-			self._handleNestedCit(scan, child)
+		handler = self._handlers.get(child.tag)
+		if handler is not None:
+			handler(scan, child)
 			return
 
 		self._handleUnknown(child)
+
+	def _handleQuote(self, scan: _CitScan, child: Element) -> None:
+		self._flushText(scan)
+		scan.blocks.append(self._parser._parseBlock(child))
+
+	def _handleGramGroup(self, _scan: _CitScan, child: Element) -> None:
+		group = self._parser._parseGramGroup(child)
+		if group is not None:
+			self._rest.gramGroups.append(group)
+
+	def _handleNote(self, _scan: _CitScan, child: Element) -> None:
+		self._rest.notes.append(self._parser._parseInlineNodes(child))
+
+	def _handleUsgOrLbl(self, scan: _CitScan, child: Element) -> None:
+		# <usg> is kept here (not in the rest sense) because it gives the
+		# domain/context of the translation, e.g. "[archaic] word", so it
+		# must come first.
+		if not _elementText(child):
+			return
+		scan.tags.append(
+			self._parser._parseTag(child, self._parser._tagKind(child)),
+		)
+
+	def _handleGramPart(self, _scan: _CitScan, child: Element) -> None:
+		part = self._parser.normalizeGramGrpChild(child)
+		if not part:
+			return
+		if self._gramIndex is None:
+			self._gramIndex = len(self._rest.gramGroups)
+		self._gramParts.append(part)
 
 	def _handleNestedCit(self, scan: _CitScan, child: Element) -> None:
 		typ = child.attrib.get("type", "trans")
@@ -533,6 +541,41 @@ class Parser:
 				continue
 			yield from self._iterDefPieces(child)
 
+	@staticmethod
+	def _mergeAdjacentText(pieces: Iterator[str | Ref]) -> list[str | Ref]:
+		"""Merge runs of adjacent strings, keeping <ref> pieces in place."""
+		merged: list[str | Ref] = []
+		for piece in pieces:
+			if isinstance(piece, str) and merged and isinstance(merged[-1], str):
+				merged[-1] += piece
+			else:
+				merged.append(piece)
+		return merged
+
+	@staticmethod
+	def _normalizeDefPieces(pieces: list[str | Ref]) -> list[str | Ref]:
+		"""Collapse whitespace in text pieces and trim the definition ends."""
+		for i, piece in enumerate(pieces):
+			if isinstance(piece, str):
+				pieces[i] = _whitespaceRun.sub(" ", piece)
+		if pieces and isinstance(pieces[0], str):
+			pieces[0] = pieces[0].lstrip()
+		if pieces and isinstance(pieces[-1], str):
+			pieces[-1] = pieces[-1].rstrip()
+		return pieces
+
+	@staticmethod
+	def _inlineFromPieces(pieces: list[str | Ref]) -> list[Inline]:
+		"""Drop empty text pieces and convert the rest to inline nodes."""
+		nodes: list[Inline] = []
+		for piece in pieces:
+			if isinstance(piece, str):
+				if piece:
+					nodes.append(Text(piece))
+			else:
+				nodes.append(piece)
+		return nodes
+
 	def _parseDef(self, elem: Element) -> list[Inline]:
 		"""
 		Return the inline pieces of a <def>, ready to format.
@@ -541,29 +584,8 @@ class Parser:
 		around skipped comments and inline elements is kept. Leading and
 		trailing whitespace of the whole definition is removed.
 		"""
-		merged: list[str | Ref] = []
-		for piece in self._iterDefPieces(elem):
-			if isinstance(piece, str) and merged and isinstance(merged[-1], str):
-				merged[-1] += piece
-			else:
-				merged.append(piece)
-
-		for i, piece in enumerate(merged):
-			if isinstance(piece, str):
-				merged[i] = re.sub(r"\s+", " ", piece)
-		if merged and isinstance(merged[0], str):
-			merged[0] = merged[0].lstrip()
-		if merged and isinstance(merged[-1], str):
-			merged[-1] = merged[-1].rstrip()
-
-		pieces: list[Inline] = []
-		for piece in merged:
-			if isinstance(piece, str):
-				if piece:
-					pieces.append(Text(piece))
-			else:
-				pieces.append(piece)
-		return pieces
+		merged = self._mergeAdjacentText(self._iterDefPieces(elem))
+		return self._inlineFromPieces(self._normalizeDefPieces(merged))
 
 	def _parseGramGroup(self, gramGrp: Element) -> GramGroup | None:
 		parts: list[str] = []

@@ -94,7 +94,9 @@ class HtmlFormatter(Formatter):
 	def _writeLink(self, link: Link) -> None:
 		target = linkTarget(link)
 		attrib: dict[str, str] = {}
-		if link.target and "://" in link.target:
+		if target.startswith("bword://"):
+			attrib["class"] = "kref"
+		elif "://" in target:
 			attrib["class"] = "external"
 		with self._hf.element("a", href=target, attrib=attrib):
 			self._writeNodes(link.children)
@@ -102,7 +104,13 @@ class HtmlFormatter(Formatter):
 	def _writeTag(self, tag: Tag) -> None:
 		color = self._label_color if tag.kind == "label" else self._usage_color
 		style = self.tagStyle.format(color or "transparent")
-		with self._hf.element("span", attrib={"class": "tag", "style": style}):
+		with self._hf.element(
+			"span",
+			attrib={
+				"class": tag.kind,
+				"style": style,
+			},
+		):
 			self._hf.write("[")
 			self._writeNodes(tag.children)
 			self._hf.write("]")

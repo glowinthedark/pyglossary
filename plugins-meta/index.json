@@ -411,9 +411,9 @@
 		"module": "dict_cc_source",
 		"lname": "dict_cc_source",
 		"name": "Dictcc_source",
-		"description": "Dict.cc translation export (tab-separated source file)",
+		"description": "Dict.cc source (*.tsv)",
 		"extensions": [
-			".txt"
+			".tsv"
 		],
 		"singleFile": true,
 		"optionsProp": {
@@ -925,9 +925,10 @@
 				"customValue": false,
 				"values": [
 					"h",
-					"m"
+					"m",
+					"x"
 				],
-				"comment": "Definition format: h (HTML) or m (Markdown)"
+				"comment": "Definition format: h (HTML), m (Markdown) or x (XDXF)"
 			},
 			"auto_rtl": {
 				"class": "BoolOption",
@@ -2034,14 +2035,48 @@
 				"class": "BoolOption",
 				"type": "bool",
 				"comment": "Use XSL transformation"
+			},
+			"auto_rtl": {
+				"class": "BoolOption",
+				"type": "bool",
+				"comment": "Auto-detect and mark Right-to-Left text"
+			},
+			"example_padding": {
+				"class": "IntOption",
+				"type": "int",
+				"customValue": true,
+				"comment": "Padding for examples (in px)"
+			},
+			"word_title": {
+				"class": "BoolOption",
+				"type": "bool",
+				"comment": "Add headwords title to beginning of definition"
+			},
+			"pron_color": {
+				"class": "StrOption",
+				"type": "str",
+				"customValue": true,
+				"comment": "Pronunciation color"
+			},
+			"gram_color": {
+				"class": "StrOption",
+				"type": "str",
+				"customValue": true,
+				"comment": "Grammar color"
 			}
 		},
 		"canRead": true,
-		"canWrite": false,
+		"canWrite": true,
 		"readOptions": {
 			"html": true,
-			"xsl": false
+			"xsl": false,
+			"auto_rtl": true,
+			"example_padding": 10,
+			"word_title": false,
+			"pron_color": "gray",
+			"gram_color": "green"
 		},
+		"writeOptions": {},
 		"readDepends": {
 			"lxml": "lxml"
 		},
@@ -2096,13 +2131,46 @@
 				"class": "BoolOption",
 				"type": "bool",
 				"comment": "Use XSL transformation"
+			},
+			"auto_rtl": {
+				"class": "BoolOption",
+				"type": "bool",
+				"comment": "Auto-detect and mark Right-to-Left text"
+			},
+			"example_padding": {
+				"class": "IntOption",
+				"type": "int",
+				"customValue": true,
+				"comment": "Padding for examples (in px)"
+			},
+			"word_title": {
+				"class": "BoolOption",
+				"type": "bool",
+				"comment": "Add headwords title to beginning of definition"
+			},
+			"pron_color": {
+				"class": "StrOption",
+				"type": "str",
+				"customValue": true,
+				"comment": "Pronunciation color"
+			},
+			"gram_color": {
+				"class": "StrOption",
+				"type": "str",
+				"customValue": true,
+				"comment": "Grammar color"
 			}
 		},
 		"canRead": true,
 		"canWrite": false,
 		"readOptions": {
 			"html": true,
-			"xsl": false
+			"xsl": false,
+			"auto_rtl": true,
+			"example_padding": 10,
+			"word_title": false,
+			"pron_color": "gray",
+			"gram_color": "green"
 		},
 		"readDepends": {
 			"lxml": "lxml"

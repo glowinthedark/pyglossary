@@ -30,6 +30,8 @@ from xml.sax.saxutils import escape, quoteattr
 
 from lxml import etree as ET
 
+from pyglossary.langs import langDict
+
 if TYPE_CHECKING:
 	from collections.abc import Iterator
 
@@ -42,7 +44,12 @@ __all__ = [
 ]
 
 _GRAM_COLOR = "green"
-_EX_STYLE = "margin: 0px 0px 0px 20px; color: #888888;"
+_XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
+
+# FreeDict's XDXF formatter marks usage and label tags with a class; render
+# those as colored badges (white text on a colored background) like its HTML
+# formatter, while plain <c> tags keep their XDXF text-color meaning.
+_BADGE_CLASSES = frozenset({"usage", "label"})
 
 # XDXF tags whose output is a block-level HTML element (or ends with a line
 # break). A browser ignores leading whitespace after such elements, so we
@@ -57,6 +64,7 @@ _BLOCK_TAGS = frozenset(
 		"gr",
 		"tr",
 		"br",
+		"div",
 	},
 )
 
@@ -81,7 +89,6 @@ _OPEN_HTML = {
 	"small": "<small>",
 	"blockquote": '<div class="m">',
 	"sr": '<div class="sr">',
-	"ex": f'<div class="example" style="{_EX_STYLE}">',
 	"k": '<div class="k"><b>',
 	"mrkd": '<span class="mrkd"><b>',
 	"pos": '<span class="pos"><font color="green"><i>',
@@ -90,6 +97,7 @@ _OPEN_HTML = {
 	"abbr": "<i>",
 	"categ": '<span style="background-color: green;">',
 	"span": "<span>",
+	"div": "<div>",
 	"ex_orig": "<i>",
 	"ex_tran": "<i>",
 	"ex_transl": "<i>",
@@ -133,6 +141,7 @@ _CLOSE_HTML = {
 	"abbr": "</i>",
 	"categ": "</span>",
 	"span": "</span>",
+	"div": "</div>",
 	"ex_orig": "</i>",
 	"ex_tran": "</i>",
 	"ex_transl": "</i>",
@@ -147,6 +156,7 @@ class _StackItem:
 	tag: str
 	lastBlock: bool
 	payload: str | dict[str, str] = ""
+	childDefsInList: bool = False
 
 
 @dataclass(slots=True)
@@ -193,14 +203,50 @@ class XdxfTransformer:
 	"""Xdxf Transformer."""
 
 	_gram_color: str = _GRAM_COLOR
-	_ex_style: str = _EX_STYLE
+	_pron_color: str = "gray"
+	_example_padding: int = 10
 
-	def __init__(self, encoding: str = "utf-8") -> None:
+	def __init__(
+		self,
+		encoding: str = "utf-8",
+		auto_rtl: bool = True,
+		example_padding: int = 10,
+		pron_color: str = "gray",
+		gram_color: str = _GRAM_COLOR,
+	) -> None:
 		self._encoding = encoding
+		self._auto_rtl = auto_rtl
+		self._example_padding = example_padding
+		self._pron_color = pron_color
+		self._gram_color = gram_color
 		# state, reset by ``transform``:
 		self._out: list[str] = []
 		self._stack: list[_StackItem] = []
 		self._buf: str | None = None
+
+	def _langAttrs(self, attrs: dict[str, str]) -> str:
+		lang = attrs.get(_XML_LANG) or attrs.get("lang")
+		direction = attrs.get("dir")
+		result = ""
+		if lang:
+			result = f" lang={quoteattr(lang)}"
+			if not direction and self._auto_rtl:
+				langObj = langDict[lang.split("-")[0].lower()]
+				if langObj:
+					direction = "rtl" if langObj.rtl else "ltr"
+		if direction:
+			result += f" dir={quoteattr(direction)}"
+		return result
+
+	@staticmethod
+	def _withAttrs(openHtml: str, attrStr: str) -> str:
+		if not attrStr:
+			return openHtml
+		if openHtml.endswith("/>"):
+			return openHtml[:-2] + attrStr + "/>"
+		if openHtml.endswith(">"):
+			return openHtml[:-1] + attrStr + ">"
+		return openHtml
 
 	@staticmethod
 	def tostring(elem: Element) -> str:
@@ -235,25 +281,55 @@ class XdxfTransformer:
 		item.lastBlock = False
 
 	def _onDefStart(self, tag: str, elem: Element) -> None:
-		hasNested = any(c.tag == "def" for c in elem)
+		nestedCount = sum(1 for c in elem if c.tag == "def")
 		hasDeftext = any(c.tag == "deftext" for c in elem)
-		parentTag = self._stack[-1].tag if self._stack else ""
-		if parentTag == "ar":
-			openHtml, closeHtml = ("<ol>", "</ol>") if hasNested else ("<div>", "</div>")
+		listTag = "ul" if nestedCount == 2 else "ol"
+		attrStr = self._langAttrs(elem.attrib)
+		parent = self._stack[-1] if self._stack else None
+		parentTag = parent.tag if parent else ""
+		parentInList = parent is not None and parent.childDefsInList
+		if parentTag in {"ar", "div"}:
+			if nestedCount > 1:
+				openHtml, closeHtml = f"<{listTag}{attrStr}>", f"</{listTag}>"
+			else:
+				openHtml, closeHtml = f"<div{attrStr}>", "</div>"
+		elif parentTag == "def":
+			wrapper = "li" if parentInList else "div"
+			if hasDeftext or nestedCount <= 1:
+				openHtml, closeHtml = f"<{wrapper}{attrStr}>", f"</{wrapper}>"
+			else:
+				openHtml = f"<{wrapper}{attrStr}><{listTag}>"
+				closeHtml = f"</{listTag}></{wrapper}>"
 		elif hasDeftext:
-			openHtml, closeHtml = "<li>", "</li>"
-		elif hasNested:
-			openHtml, closeHtml = "<li><ol>", "</ol></li>"
+			openHtml, closeHtml = f"<li{attrStr}>", "</li>"
+		elif nestedCount > 1:
+			openHtml, closeHtml = f"<li{attrStr}><{listTag}>", f"</{listTag}></li>"
 		else:
-			openHtml, closeHtml = "<li>", "</li>"
+			openHtml, closeHtml = f"<li{attrStr}>", "</li>"
 		self._out.append(openHtml)
 		self._stack.append(
 			_StackItem(
 				tag=tag,
 				lastBlock=True,
 				payload=closeHtml,
+				childDefsInList=nestedCount > 1,
 			)
 		)
+
+	def _startCTag(self, tag: str, attrs: dict[str, str]) -> None:
+		cssClass = attrs.get("class")
+		if cssClass in _BADGE_CLASSES:
+			openHtml = (
+				f'<span class="{cssClass}" '
+				f'style="color:white;background:{attrs.get("c") or "transparent"};'
+				f'padding-left:3px;padding-right:3px;border-radius:0.5ex;">'
+			)
+			closeHtml = "</span>"
+		else:
+			openHtml = f'<font color="{attrs.get("c", self._gram_color)}">'
+			closeHtml = "</font>"
+		self._out.append(self._withAttrs(openHtml, self._langAttrs(attrs)))
+		self._stack.append(_StackItem(tag=tag, lastBlock=True, payload=closeHtml))
 
 	def _onStart(self, tag: str, attrs: dict[str, str], elem: Element) -> None:
 		if tag in {"kref", "iref"}:
@@ -270,15 +346,34 @@ class XdxfTransformer:
 		if tag == "def":
 			self._onDefStart(tag, elem)
 			return
+		if tag == "ex":
+			openHtml = (
+				f'<div class="example" style="padding: {self._example_padding}px 0px;">'
+			)
+			self._out.append(self._withAttrs(openHtml, self._langAttrs(attrs)))
+			self._stack.append(_StackItem(tag=tag, lastBlock=True, payload="</div>"))
+			return
 		if tag == "c":
-			self._out.append(f'<font color="{attrs.get("c", self._gram_color)}">')
-			self._stack.append(_StackItem(tag=tag, lastBlock=True, payload="</font>"))
+			self._startCTag(tag, attrs)
+			return
+		if tag == "tr":
+			if self._pron_color:
+				openHtml = f'/<font color="{self._pron_color}">'
+				closeHtml = "</font>/<br/>"
+			else:
+				openHtml = "/"
+				closeHtml = "/<br/>"
+			self._out.append(self._withAttrs(openHtml, self._langAttrs(attrs)))
+			self._stack.append(_StackItem(tag=tag, lastBlock=True, payload=closeHtml))
 			return
 		if tag == "img":
 			attrStr = "".join(
-				f" {key}={quoteattr(value)}" for key, value in attrs.items()
+				f" {key}={quoteattr(value)}"
+				for key, value in attrs.items()
+				if key != _XML_LANG
 			)
-			self._out.append(f"<img{attrStr}/>")
+			openHtml = self._withAttrs(f"<img{attrStr}/>", self._langAttrs(attrs))
+			self._out.append(openHtml)
 			self._stack.append(_StackItem(tag=tag, lastBlock=False))
 			return
 		if tag in {"nu", "rref"}:
@@ -287,6 +382,9 @@ class XdxfTransformer:
 			return
 		openHtml = _OPEN_HTML.get(tag)
 		if openHtml is not None:
+			if tag in {"pos", "abr", "gr", "categ"}:
+				openHtml = openHtml.replace("green", self._gram_color)
+			openHtml = self._withAttrs(openHtml, self._langAttrs(attrs))
 			self._out.append(openHtml)
 		self._stack.append(
 			_StackItem(
@@ -303,21 +401,26 @@ class XdxfTransformer:
 			assert isinstance(attrs, dict)
 			buf = self._buf or ""
 			self._buf = None
+			langAttrs = self._langAttrs(attrs)
 			if item.tag == "kref":
 				if not buf:
 					log.warning("kref with no text")
 				href = attrs.get("k", buf)
 				self._out.append(
 					'<a class="kref" href='
-					f"{quoteattr('bword://' + _urlencode(href))}>{escape(buf)}</a>"
+					f"{quoteattr('bword://' + _urlencode(href))}{langAttrs}>"
+					f"{escape(buf)}</a>"
 				)
 			else:
 				href = _urlencode(attrs.get("href", buf))
 				if href.endswith((".mp3", ".wav", ".aac", ".ogg")):
-					self._out.append(f'<a class="iref" href={quoteattr(href)}>🔊</a>')
+					self._out.append(
+						f'<a class="iref" href={quoteattr(href)}{langAttrs}>🔊</a>',
+					)
 				else:
 					self._out.append(
-						f'<a class="iref" href={quoteattr(href)}>{escape(buf)}</a>'
+						f'<a class="iref" href={quoteattr(href)}{langAttrs}>'
+						f"{escape(buf)}</a>",
 					)
 			isBlock = False
 		else:

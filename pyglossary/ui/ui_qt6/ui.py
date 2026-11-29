@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import subprocess
 import sys
 from os.path import isfile, join, splitext
@@ -44,6 +45,7 @@ from .qt_imports import (
 	QApplication,
 	QCheckBox,
 	QComboBox,
+	QDialog,
 	QDragEnterEvent,
 	QDragMoveEvent,
 	QDropEvent,
@@ -76,6 +78,44 @@ if TYPE_CHECKING:
 __all__ = ["UI"]
 
 log = logging.getLogger("pyglossary")
+
+
+def _read_file_name_filters() -> list[str]:
+	per_format: list[str] = []
+	for plugin in sorted(Glossary.plugins.values(), key=lambda p: p.description):
+		if not plugin.canRead:
+			continue
+		extensions = [ext for ext in plugin.extensions if ext]
+		if not extensions:
+			continue
+		patterns = [f"*{ext}" for ext in extensions]
+		description = re.sub(r"\s*\([^)]*\)", "", plugin.description)
+		per_format.append(f"{description} ({' '.join(patterns)})")
+
+	return ["All files (*)", *per_format]
+
+
+def _confirmOverwrite(parent: QWidget, msg: str) -> bool:
+	dlg = QDialog(parent)
+	dlg.setWindowTitle("Overwrite Output File?")
+	dlg.setModal(True)
+	layout = QVBoxLayout(dlg)
+	label = QLabel(msg)
+	label.setWordWrap(True)
+	layout.addWidget(label)
+
+	buttons = QHBoxLayout()
+	buttons.addStretch(1)
+	cancel = QPushButton("Cancel")
+	overwrite = QPushButton("Overwrite")
+	overwrite.setDefault(True)
+	cancel.clicked.connect(dlg.reject)
+	overwrite.clicked.connect(dlg.accept)
+	buttons.addWidget(cancel)
+	buttons.addWidget(overwrite)
+	layout.addLayout(buttons)
+
+	return dlg.exec() == QDialog.DialogCode.Accepted
 
 
 class _IoStepDropSurface(QWidget):
@@ -499,6 +539,7 @@ class UI(UIBase):
 		dlg.setAcceptMode(QFileDialog.AcceptMode.AcceptOpen)
 		# Non-native dialog is required to add the file/folder toggle.
 		dlg.setOption(QFileDialog.Option.DontUseNativeDialog, True)
+		dlg.setNameFilters(_read_file_name_filters())
 		dlg.setDirectory(dir_path)
 		if selected_existing:
 			dlg.selectFile(selected_existing)
@@ -1112,6 +1153,12 @@ class UI(UIBase):
 			log.critical("Output format is empty!")
 			return
 		out_format = PLUGIN_BY_DESC[out_format_desc].name
+
+		if isfile(out_path) and not _confirmOverwrite(
+			self._mw,
+			f"Output file already exists:\n{out_path}\n\nOverwrite it?",
+		):
+			return
 
 		log.debug(f"config: {self.config}")
 
