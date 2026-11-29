@@ -37,6 +37,7 @@ def get_existing_assets(tag: str) -> set[str] | None:
 
 
 def main() -> int:
+	return 0
 	tag = os.environ.get("TAG")
 	if not tag:
 		print("TAG must be set", file=sys.stderr)
