@@ -70,6 +70,12 @@ Configuration Parameters
      - bool
      - ``false``
      - Remove all HTML tags (not their contents) from definition
+   * - ``extract_inline_html_images``
+     - | ``--extract-inline-html-images``
+       | ``--no-extract-inline-html-images``
+     - bool
+     - ``false``
+     - Extract inline images (base64 and SVG) from HTML definitions
    * - ``normalize_html``
      - ``--normalize-html``
      - bool
@@ -80,6 +86,11 @@ Configuration Parameters
      - bool
      - ``false``
      - Skip entries with a duplicate headword (first term)
+   * - ``prevent_duplicate_terms``
+     - ``--prevent-duplicate-terms``
+     - bool
+     - ``false``
+     - Rename first term of entries whose term list repeats an earlier one, e.g. word (2)
    * - ``skip_term_regex``
      - ``--skip-term-regex``
      - str
@@ -94,7 +105,7 @@ Configuration Parameters
      - ``--unescape-word-links``
      - bool
      - ``false``
-     - Unescape Term/Entry Links
+     - Unescape term/entry links
    * - ``color.enable.cmd.unix``
      - ``--no-color``
      - bool

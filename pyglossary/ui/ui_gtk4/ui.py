@@ -42,7 +42,7 @@ __all__ = ["UI"]
 
 log = logging.getLogger("pyglossary")
 
-glib.set_prgname("PyGlossary (Gtk4)")
+glib.set_prgname("pyglossary")
 gtk.Window.set_default_icon_name("pyglossary")
 
 # ~/.local/share/icons/hicolor/scalable/apps/pyglossary.svg must exist
@@ -62,7 +62,11 @@ class UI(UIBase, gtk.Application):
 		gtk.Application.__init__(
 			self,
 			application_id="com.github.ilius.pyglossary",
-			flags=gio.ApplicationFlags.DEFAULT_FLAGS,
+			# Do not register as a unique application: otherwise a second
+			# invocation only activates the already-running window, and the
+			# command line arguments (input/output paths, formats, etc.) of the
+			# new invocation are never applied.
+			flags=gio.ApplicationFlags.NON_UNIQUE,
 		)
 		if progressbar:
 			self.progressBar = gtk.ProgressBar()

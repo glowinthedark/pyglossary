@@ -64,6 +64,12 @@ class TestEntryBasic(unittest.TestCase):
 		self.assertEqual(entry.l_term, ["test1"])
 		self.assertEqual(entry.defi, "something")
 
+	def test_b_term_nul(self):
+		entry = Entry("test1", "something")
+		self.assertEqual(entry.b_term_nul, b"test1")
+		entry = Entry(["test1", "test 1"], "something")
+		self.assertEqual(entry.b_term_nul, b"test1\x00test 1")
+
 	def test_repr_1(self):
 		entry = Entry("test1", "something")
 		self.assertEqual(
@@ -123,6 +129,11 @@ class TestEntryDetectDefiFormat(unittest.TestCase):
 		entry = Entry("test1", "<k>title</k>something")
 		entry.detectDefiFormat()
 		self.assertEqual(entry.defiFormat, "x")
+
+	def test_6(self):
+		entry = Entry("test1", '<svg width="10"><circle cx="5" cy="5" r="4"/></svg>')
+		entry.detectDefiFormat()
+		self.assertEqual(entry.defiFormat, "h")
 
 
 class TestEntryStripFullHtml(unittest.TestCase):

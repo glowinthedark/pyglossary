@@ -10,10 +10,11 @@ from __future__ import annotations
 import argparse
 import contextlib
 import io
+import os
 import sys
 import unittest
 from os.path import abspath, dirname, join
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 _here = abspath(dirname(__file__))
 rootDir = abspath(join(_here, "..", "..", ".."))
@@ -25,6 +26,7 @@ __all__ = [
 	"TestBoolConfigFlags",
 	"TestConfigFlagConflicts",
 	"TestConfigFromArgs",
+	"TestDefaultUIType",
 	"TestStrConfigFlags",
 ]
 
@@ -43,8 +45,10 @@ BOOL_STORE_TRUE_FLAGS: list[tuple[str, str]] = [
 	("save_info_json", "--info"),
 	("rtl", "--rtl"),
 	("remove_html_all", "--remove-html-all"),
+	("extract_inline_html_images", "--extract-inline-html-images"),
 	("normalize_html", "--normalize-html"),
 	("skip_duplicate_headword", "--skip-duplicate-headword"),
+	("prevent_duplicate_terms", "--prevent-duplicate-terms"),
 	("trim_arabic_diacritics", "--trim-arabic-diacritics"),
 	("unescape_word_links", "--unescape-word-links"),
 ]
@@ -126,6 +130,26 @@ class TestConfigFlagConflicts(unittest.TestCase):
 		with contextlib.redirect_stderr(io.StringIO()):
 			with self.assertRaises(SystemExit):
 				self.parser.parse_args(["--log-time", "--log-time"])
+
+
+class TestDefaultUIType(unittest.TestCase):
+	"""Tests for the ``--ui`` default from ``PYGLOSSARY_DEFAULT_UI``."""
+
+	def _parse(self, argv: list[str] | None = None) -> argparse.Namespace:
+		return _make_parser().parse_args(argv or [])
+
+	def test_default_is_auto(self) -> None:
+		with patch.dict(os.environ, {}, clear=False):
+			os.environ.pop("PYGLOSSARY_DEFAULT_UI", None)
+			self.assertEqual(self._parse().ui_type, "auto")
+
+	def test_env_var_sets_default(self) -> None:
+		with patch.dict(os.environ, {"PYGLOSSARY_DEFAULT_UI": "slint"}):
+			self.assertEqual(self._parse().ui_type, "slint")
+
+	def test_flag_overrides_env_var(self) -> None:
+		with patch.dict(os.environ, {"PYGLOSSARY_DEFAULT_UI": "slint"}):
+			self.assertEqual(self._parse(["--ui=tk"]).ui_type, "tk")
 
 
 class TestConfigFromArgs(unittest.TestCase):

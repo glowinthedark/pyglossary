@@ -41,7 +41,7 @@ from .base import UIBase
 if TYPE_CHECKING:
 	from pyglossary.stubs.config_types import ConfigType
 
-__all__ = ["main"]
+__all__ = ["main", "mainNoExit"]
 
 # TODO: move to docs:
 # examples for read and write options:
@@ -85,9 +85,6 @@ log: logger.Logger | None = None
 
 def validateLangStr(st: str) -> str | None:
 	lang = langDict[st]
-	if lang:
-		return lang.name
-	lang = langDict[st.lower()]
 	if lang:
 		return lang.name
 	assert log

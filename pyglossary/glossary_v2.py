@@ -361,7 +361,7 @@ class GlossaryCommon(GlossaryInfo, GlossaryProgress):  # noqa: PLR0904
 	) -> None:
 		"""
 		Add entry filter "strip_full_html"
-		to replace a full HTML document with it's body in entry definition.
+		to replace a full HTML document with its body in entry definition.
 		"""
 		name = StripFullHtml.name
 		if name in self._entryFiltersName:
@@ -436,8 +436,12 @@ class GlossaryCommon(GlossaryInfo, GlossaryProgress):  # noqa: PLR0904
 			entry = entry_
 			for f in filters:
 				entry = f.run(entry)  # type: ignore
-				# assert entry  # TODO: measure running time in non-optimized mode
-			yield entry
+				if entry is None:
+					break
+			extraEntries = list(self._popFilterExtraEntries(filters))
+			if entry is not None:
+				yield from extraEntries
+				yield entry
 		self.progressEnd()
 
 	def _readersEntryGen(self) -> Iterator[EntryType]:
@@ -476,8 +480,19 @@ class GlossaryCommon(GlossaryInfo, GlossaryProgress):  # noqa: PLR0904
 				entry = entryFilter.run(entry)  # noqa: PLW2901
 				if entry is None:
 					break
-			else:
+			extraEntries = list(self._popFilterExtraEntries(self._entryFilters))
+			if entry is not None:
+				yield from extraEntries
 				yield entry
+
+	def _popFilterExtraEntries(
+		self,
+		filters: Iterable[EntryFilterType],
+	) -> Iterator[EntryType]:
+		for entryFilter in filters:
+			pop = getattr(entryFilter, "popExtraEntries", None)
+			if pop is not None:
+				yield from pop()
 
 	def __iter__(self) -> Iterator[EntryType]:
 		if self._iter is not None:
@@ -643,10 +658,14 @@ class GlossaryCommon(GlossaryInfo, GlossaryProgress):  # noqa: PLR0904
 			return DataEntry(fname, data)
 
 		if self._tmpDataDir:
+			# Do not derive the temporary path from the untrusted resource
+			# name: on Windows it may contain backslashes, drive letters or
+			# `..` segments that escape `_tmpDataDir`. Keep `fname` only as
+			# metadata; the file name used on disk is generated randomly.
 			return DataEntry(
 				fname,
 				data,
-				tmpPath=join(self._tmpDataDir, fname.replace("/", "_")),
+				tmpPath=join(self._tmpDataDir, uuid1().hex),
 			)
 
 		tmpDir = join(cacheDir, "tmp")
@@ -1110,11 +1129,23 @@ class GlossaryCommon(GlossaryInfo, GlossaryProgress):  # noqa: PLR0904
 		sort = self._checkSortFlag(plugin, args.sort)
 
 		if not sort:
+			if args.sqlite is not None:
+				log.warning(
+					"Ignoring --sqlite/--no-sqlite,"
+					" SQLite mode is only used when sorting is needed",
+				)
 			if args.direct is None:
 				return True, False
 			return args.direct, False
 
 		# from this point we can assume sort == True and direct == False
+
+		if args.direct:
+			log.warning(
+				"Ignoring --direct,"
+				" direct mode is not possible when sorting is needed,"
+				" falling back to indirect mode",
+			)
 
 		sqlite = args.sqlite
 		if sqlite is None:

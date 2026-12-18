@@ -99,8 +99,12 @@ configDefDict: dict[str, Option] = {
 	"rtl": getEntryFilterOption("rtl"),
 	"remove_html": getEntryFilterOption("remove_html"),
 	"remove_html_all": getEntryFilterOption("remove_html_all"),
+	"extract_inline_html_images": getEntryFilterOption(
+		"extract_inline_html_images",
+	),
 	"normalize_html": getEntryFilterOption("normalize_html"),
 	"skip_duplicate_headword": getEntryFilterOption("skip_duplicate_headword"),
+	"prevent_duplicate_terms": getEntryFilterOption("prevent_duplicate_terms"),
 	"skip_term_regex": getEntryFilterOption("skip_term_regex"),
 	"trim_arabic_diacritics": getEntryFilterOption("trim_arabic_diacritics"),
 	"unescape_word_links": getEntryFilterOption("unescape_word_links"),

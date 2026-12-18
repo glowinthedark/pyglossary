@@ -1,10 +1,15 @@
 """
 Entry filter classes for glossary conversion.
 
-Each filter subclasses ``EntryFilter`` and implements ``prepare()`` and
-``run(entry)`` — returning a modified entry or ``None`` to skip it. Filters are
-registered in ``entryFiltersRules`` and toggled from glossary config (e.g.
-``lower``, ``remove_html``, ``prevent_duplicate_terms``).
+Each filter subclasses ``EntryFilter``, implements ``run(entry)`` — returning a
+modified entry or ``None`` to skip it — and may override ``prepare()`` to set up
+state once glossary info is available. Filters are registered in
+``entryFiltersRules`` and toggled from glossary config (e.g. ``lower``,
+``remove_html``, ``prevent_duplicate_terms``).
+
+A filter that needs to emit additional entries (such as ``DataEntry`` resources)
+can queue them and implement ``popExtraEntries()``; the glossary yields them
+alongside the filtered entry without changing the ``run`` signature.
 
 Built-in filters cover whitespace trimming, HTML cleanup, Markdown→HTML, RTL
 definitions, Arabic diacritics, duplicate-term prevention, regex skips, and
@@ -29,6 +34,7 @@ if TYPE_CHECKING:
 __all__ = [
 	"EntryFilter",
 	"EntryFilterType",
+	"ExtractInlineHtmlImages",
 	"MarkdownToHtml",
 	"PreventDuplicateTerms",
 	"RemoveHtmlTagsAll",
@@ -55,6 +61,8 @@ class _GlossaryType(typing.Protocol):
 
 	def __len__(self) -> int: ...
 
+	def newDataEntry(self, fname: str, data: bytes) -> EntryType: ...
+
 
 class EntryFilterType(typing.Protocol):
 	"""Entry Filter Type."""
@@ -72,6 +80,9 @@ class EntryFilterType(typing.Protocol):
 	def run(self, entry: EntryType) -> EntryType | None:
 		raise NotImplementedError
 
+	def popExtraEntries(self) -> list[EntryType]:
+		raise NotImplementedError
+
 
 class EntryFilter:
 	"""Entry Filter base class."""
@@ -82,6 +93,7 @@ class EntryFilter:
 
 	def __init__(self, glos: _GlossaryType) -> None:
 		self.glos = glos
+		self._extraEntries: list[EntryType] = []
 
 	def prepare(self) -> None:
 		"""Run this after glossary info is set and ready."""
@@ -95,6 +107,12 @@ class EntryFilter:
 		or return a new Entry object.
 		"""
 		return entry
+
+	def popExtraEntries(self) -> list[EntryType]:
+		"""Return and clear extra entries queued by ``run``."""
+		extraEntries = getattr(self, "_extraEntries", [])
+		self._extraEntries = []
+		return extraEntries
 
 
 class TrimWhitespaces(EntryFilter):
@@ -112,10 +130,10 @@ class TrimWhitespaces(EntryFilter):
 		return entry
 
 
-class NonEmptyTermFilter(EntryFilter):
-	"""Filter to skip entries with empty terms."""
+class SkipEmptyTermFilter(EntryFilter):
+	"""Skip entries with empty terms."""
 
-	name = "non_empty_term"
+	name = "skip_empty_term"
 	desc = "Skip entries with empty terms"
 
 	def run(self, entry: EntryType) -> EntryType | None:  # noqa: PLR6301
@@ -124,10 +142,10 @@ class NonEmptyTermFilter(EntryFilter):
 		return entry
 
 
-class NonEmptyDefiFilter(EntryFilter):
-	"""Filter to skip entries with empty definition."""
+class SkipEmptyDefiFilter(EntryFilter):
+	"""Skip entries with empty definition."""
 
-	name = "non_empty_defi"
+	name = "skip_empty_defi"
 	desc = "Skip entries with empty definition"
 
 	def run(self, entry: EntryType) -> EntryType | None:  # noqa: PLR6301
@@ -186,7 +204,7 @@ class LowerTerm(EntryFilter):
 
 
 class RTLDefi(EntryFilter):
-	"""Filter to make definitions right-to-left."""
+	"""Make definitions right-to-left."""
 
 	name = "rtl"
 	desc = "Make definition right-to-left"
@@ -259,6 +277,38 @@ class RemoveHtmlTagsAll(EntryFilter):
 		return entry
 
 
+class ExtractInlineHtmlImages(EntryFilter):
+	"""Extract inline images (base64 and SVG) from HTML definitions."""
+
+	name = "extract_inline_html_images"
+	desc = "Extract inline images (base64 and SVG) from HTML definitions"
+	falseComment = "Do not extract inline images from HTML definitions"
+
+	def __init__(self, glos: _GlossaryType) -> None:
+		EntryFilter.__init__(self, glos)
+		self._fnameSet: set[str] = set()
+
+	def _extract(self, defi: str) -> str:
+		from .utils.image_utils import extractInlineHtmlImageData
+
+		defi, images = extractInlineHtmlImageData(defi)
+		for imgFname, imgData in images:
+			if imgFname in self._fnameSet:
+				continue
+			self._fnameSet.add(imgFname)
+			self._extraEntries.append(self.glos.newDataEntry(imgFname, imgData))
+		return defi
+
+	def run(self, entry: EntryType) -> EntryType | None:
+		if entry.isData():
+			return entry
+		entry.detectDefiFormat()
+		if entry.defiFormat != "h":
+			return entry
+		entry.editFuncDefi(self._extract)
+		return entry
+
+
 class RemoveHtmlTags(EntryFilter):
 	"""Remove given comma-separated HTML tags (not their contents) from definition."""
 
@@ -281,10 +331,10 @@ class RemoveHtmlTags(EntryFilter):
 
 
 class StripFullHtml(EntryFilter):
-	"""Replace a full HTML document with it's body."""
+	"""Replace a full HTML document with its body."""
 
 	name = "strip_full_html"
-	desc = "Replace a full HTML document with it's body"
+	desc = "Replace a full HTML document with its body"
 
 	def __init__(
 		self,
@@ -354,10 +404,10 @@ class NormalizeHtml(EntryFilter):
 
 
 class SkipDataEntry(EntryFilter):
-	"""Skip resources / data entries."""
+	"""Skip resources/data files."""
 
 	name = "skip_resources"
-	desc = "Skip resources / data files"
+	desc = "Skip resources/data files"
 
 	def run(self, entry: EntryType) -> EntryType | None:  # noqa: PLR6301
 		if entry.isData():
@@ -366,10 +416,10 @@ class SkipDataEntry(EntryFilter):
 
 
 class LanguageCleanup(EntryFilter):
-	"""Language-specific cleanup/fixes."""
+	"""Apply language-specific cleanup/fixes."""
 
 	name = "lang"
-	desc = "Language-specific cleanup/fixes"
+	desc = "Apply language-specific cleanup/fixes"
 
 	def __init__(self, glos: _GlossaryType) -> None:
 		EntryFilter.__init__(self, glos)
@@ -400,35 +450,55 @@ class LanguageCleanup(EntryFilter):
 
 class PreventDuplicateTerms(EntryFilter):
 	"""
-	Filter to prevent duplicate terms in many entries.
-	Multiple terms in a single entry are treated as one combined term.
+	Rename entries whose whole term list repeats an earlier entry's term list.
+
+	Each entry's full list of terms (not individual terms within an entry) is
+	compared against the term lists already seen. When the list matches an
+	earlier entry, a number is appended to the entry's first term, for
+	example ``word`` becomes ``word (2)``, then ``word (3)``.
 	"""
 
 	name = "prevent_duplicate_terms"
-	desc = "Prevent duplicate terms"
+	desc = (
+		"Rename first term of entries whose term list repeats an earlier one, "
+		"e.g. word (2)"
+	)
 
 	def __init__(self, glos: _GlossaryType) -> None:
 		EntryFilter.__init__(self, glos)
-		self._termSet: set[str] = set()
+		self._termSet: set[bytes] = set()
+
+	@staticmethod
+	def _key(terms: list[str]) -> bytes:
+		# Join with NUL to avoid the escaping done by joinByBar;
+		# terms themselves never contain NUL bytes.
+		if len(terms) == 1:
+			return terms[0].encode("utf-8")
+		return b"\x00".join(term.encode("utf-8") for term in terms)
 
 	def run(self, entry: EntryType) -> EntryType | None:
 		if entry.isData():
 			return entry
 
 		termSet = self._termSet
-		term = entry.s_term
+		b_term = entry.b_term_nul
 
-		if term not in termSet:
-			termSet.add(term)
+		if b_term not in termSet:
+			termSet.add(b_term)
 			return entry
 
+		l_term = entry.l_term
+		head = l_term[0] if l_term else ""
 		n = 2
-		while f"{term} ({n})" in termSet:
+		while True:
+			new_l_term = [f"{head} ({n})", *l_term[1:]]
+			new_b_term = self._key(new_l_term)
+			if new_b_term not in termSet:
+				break
 			n += 1
-		term = f"{term} ({n})"
 
-		termSet.add(term)
-		entry._term = term  # type: ignore
+		termSet.add(new_b_term)
+		entry._term = new_l_term[0] if len(new_l_term) == 1 else new_l_term  # type: ignore
 		# use entry.editFuncTerm?
 
 		return entry
@@ -466,13 +536,14 @@ class SkipEntriesWithDuplicateHeadword(EntryFilter):
 
 	def __init__(self, glos: _GlossaryType) -> None:
 		EntryFilter.__init__(self, glos)
-		self._wset: set[str] = set()
+		self._wset: set[bytes] = set()
 
 	def run(self, entry: EntryType) -> EntryType | None:
 		term = entry.l_term[0]
-		if term in self._wset:
+		b_term = term.encode("utf-8")
+		if b_term in self._wset:
 			return None
-		self._wset.add(term)
+		self._wset.add(b_term)
 		return entry
 
 
@@ -498,10 +569,10 @@ class TrimArabicDiacritics(EntryFilter):
 
 
 class UnescapeTermLinks(EntryFilter):
-	"""Unescape Term/Entry Links."""
+	"""Unescape term/entry links."""
 
 	name = "unescape_word_links"  # used in config, do not change
-	desc = "Unescape Term/Entry Links"
+	desc = "Unescape term/entry links"
 
 	def __init__(self, glos: _GlossaryType) -> None:
 		from .utils.html_utils import unescape_unicode
@@ -524,10 +595,10 @@ class UnescapeTermLinks(EntryFilter):
 
 
 class ShowMaxMemoryUsage(EntryFilter):
-	"""Show Max Memory Usage."""
+	"""Show max memory usage."""
 
 	name = "max_memory_usage"
-	desc = "Show Max Memory Usage"
+	desc = "Show max memory usage"
 	MAX_TERM_LEN = 30
 
 	def __init__(self, glos: _GlossaryType) -> None:
@@ -552,7 +623,7 @@ class ShowMaxMemoryUsage(EntryFilter):
 
 entryFiltersRules = [
 	(None, True, TrimWhitespaces),
-	(None, True, NonEmptyTermFilter),
+	(None, True, SkipEmptyTermFilter),
 	("skip_resources", False, SkipDataEntry),
 	("utf8_check", False, FixUnicode),
 	("lower", False, LowerTerm),
@@ -562,16 +633,17 @@ entryFiltersRules = [
 	("rtl", False, RTLDefi),
 	("remove_html_all", False, RemoveHtmlTagsAll),
 	("remove_html", "", RemoveHtmlTags),
+	("extract_inline_html_images", False, ExtractInlineHtmlImages),
 	("normalize_html", False, NormalizeHtml),
 	("unescape_word_links", False, UnescapeTermLinks),
 	(None, True, LanguageCleanup),
 	# -------------------------------------
-	(None, True, NonEmptyTermFilter),
-	(None, True, NonEmptyDefiFilter),
+	(None, True, SkipEmptyTermFilter),
+	(None, True, SkipEmptyDefiFilter),
 	(None, True, RemoveEmptyAndDuplicateAltTerms),
 	# -------------------------------------
 	# filters that are enabled by plugins using glossary methods:
-	(None, False, PreventDuplicateTerms),
+	("prevent_duplicate_terms", False, PreventDuplicateTerms),
 	(None, False, StripFullHtml),
 	(None, False, MarkdownToHtml),
 	# -------------------------------------

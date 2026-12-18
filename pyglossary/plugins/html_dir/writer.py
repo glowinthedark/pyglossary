@@ -63,6 +63,13 @@ h6 {{ font-size: 1.0em;}}
 class Writer:
 	"""Write glossary files in Html Dir format."""
 
+	defiFormats = {
+		"m": "m",
+		"h": "h",
+		"x": "x",
+		"b": "b",
+	}
+
 	_encoding: str = "utf-8"
 	_resources: bool = True
 	_max_file_size: int = 102400
@@ -297,7 +304,7 @@ class Writer:
 	@staticmethod
 	def _subResSrc(m: re.Match) -> str:
 		url = m.group(1)
-		if "://" in url:
+		if "://" in url or url.startswith("data:"):
 			return m.group(0)
 		url = "res/" + url
 		return f' src="{url}"'

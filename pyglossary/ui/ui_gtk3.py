@@ -87,8 +87,9 @@ __all__ = ["UI"]
 
 log = logging.getLogger("pyglossary")
 
-glib.set_prgname("PyGlossary (Gtk3)")
+glib.set_prgname("pyglossary")
 glib.set_application_name("PyGlossary (Gtk3)")
+gdk.set_program_class("pyglossary")
 gtk.Window.set_default_icon_from_file(logo)
 
 _ = str  # later replace with translator function
@@ -385,7 +386,7 @@ class IntOptionGtk:
 		spin = gtk.SpinButton()
 		spin.set_digits(0)
 		spin.set_range(minim, maxim)
-		spin.set_increments(1, 10)
+		spin.set_increments(opt.step, opt.step * 10)
 		# spin.set_width_chars
 		pack(hbox, spin)
 		self._hbox = hbox
@@ -1080,7 +1081,7 @@ class GeneralOptionsDialog(gtk.Dialog):
 		pack(hbox, self.sqliteCheck, 0, 0, padding=hpad)
 		pack(self.vbox, hbox, 0, 0, padding=vpad)
 		##
-		self.configParams = {
+		self.configParamDefaults = {
 			"save_info_json": False,
 			"lower": False,
 			"skip_resources": False,
@@ -1088,9 +1089,10 @@ class GeneralOptionsDialog(gtk.Dialog):
 			"enable_alts": True,
 			"cleanup": True,
 			"remove_html_all": True,
+			"extract_inline_html_images": False,
 		}
 		self.configCheckButtons = {}
-		for param in self.configParams:
+		for param in self.configParamDefaults:
 			hbox = gtk.HBox()
 			comment = configDefDict[param].comment
 			comment = comment.split("\n")[0]
@@ -1116,7 +1118,7 @@ class GeneralOptionsDialog(gtk.Dialog):
 		self.sortOptionsBox.updateWidgets()
 		self.sqliteCheck.set_active(self.getSQLite())
 		for param, check in self.configCheckButtons.items():
-			default = self.configParams[param]
+			default = self.configParamDefaults[param]
 			check.set_active(config.get(param, default))
 
 	def applyChanges(self) -> None:
@@ -1126,7 +1128,11 @@ class GeneralOptionsDialog(gtk.Dialog):
 		convertOptions = self.ui.convertOptions
 		config = self.ui.config
 
-		convertOptions["sqlite"] = self.sqliteCheck.get_active()
+		sqlite = self.sqliteCheck.get_active()
+		if sqlite == config.get("auto_sqlite", True):
+			convertOptions.pop("sqlite", None)
+		else:
+			convertOptions["sqlite"] = sqlite
 
 		for param, check in self.configCheckButtons.items():
 			config[param] = check.get_active()
@@ -1261,7 +1267,11 @@ class UI(UIBase, gtk.Application):
 		gtk.Application.__init__(
 			self,
 			application_id=application_id,
-			flags=gio.ApplicationFlags.FLAGS_NONE,
+			# Do not register as a unique application: otherwise a second
+			# invocation only activates the already-running window, and the
+			# command line arguments (input/output paths, formats, etc.) of the
+			# new invocation are never applied.
+			flags=gio.ApplicationFlags.NON_UNIQUE,
 		)
 		if progressbar:
 			self.progressBar = gtk.ProgressBar()

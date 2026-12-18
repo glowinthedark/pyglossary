@@ -78,7 +78,7 @@ class GeneralOptionsQtDialog(QDialog):
 		lay.addWidget(self._sqlite_chk)
 
 		self._cfg_checks: dict[str, QCheckBox] = {}
-		self.config_params_defaults = {
+		self.configParamDefaults = {
 			"save_info_json": False,
 			"lower": False,
 			"skip_resources": False,
@@ -86,8 +86,9 @@ class GeneralOptionsQtDialog(QDialog):
 			"enable_alts": True,
 			"cleanup": True,
 			"remove_html_all": True,
+			"extract_inline_html_images": False,
 		}
-		for param in self.config_params_defaults:
+		for param in self.configParamDefaults:
 			txt = configDefDict[param].comment.split("\n")[0]
 			cb = QCheckBox(txt)
 			self._cfg_checks[param] = cb
@@ -126,6 +127,7 @@ class GeneralOptionsQtDialog(QDialog):
 		if sort_key_name and sort_key_name in SORT_KEY_DESC_BY_NAME:
 			self._sort_combo.setCurrentText(SORT_KEY_DESC_BY_NAME[sort_key_name])
 		self._locale_e.setText(locale_txt)
+		self._sqlite_chk.setChecked(self._get_sqlite_allowed())
 		self._sqlite_chk.setEnabled(self._get_sqlite_allowed())
 		if "sortEncoding" in co:
 			self._enc_check.setChecked(True)
@@ -135,12 +137,16 @@ class GeneralOptionsQtDialog(QDialog):
 			self._enc_edit.setText("utf-8")
 		cfg = self._ui.config
 		for param, cb in self._cfg_checks.items():
-			cb.setChecked(bool(cfg.get(param, self.config_params_defaults[param])))
+			cb.setChecked(bool(cfg.get(param, self.configParamDefaults[param])))
 
 	def _ok(self) -> None:
 		co = self._ui.convertOptions
 		cfg = self._ui.config
-		co["sqlite"] = bool(self._sqlite_chk.isChecked())
+		sqlite = bool(self._sqlite_chk.isChecked())
+		if sqlite == cfg.get("auto_sqlite", True):
+			co.pop("sqlite", None)
+		else:
+			co["sqlite"] = sqlite
 		if self._sort_check.isChecked():
 			desc = self._sort_combo.currentText()
 			name = SORT_KEY_NAME_BY_DESC[desc]
