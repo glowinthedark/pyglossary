@@ -52,15 +52,15 @@ jobs:
           VERSION=$(git describe --abbrev=0 --tags || git describe)
           echo "VERSION=$VERSION" >> $GITHUB_ENV
           echo "VERSION_WITH_HASH=$(git describe)" >> $GITHUB_ENV
-          echo "FILENAME_BASE=PyGlossary-${VERSION}-Windows-${RUNNER_ARCH}-slint" >> $GITHUB_ENV
+          echo "FILENAME_BASE=${{ env.APPNAME }}-${VERSION}-Windows-${RUNNER_ARCH}" >> $GITHUB_ENV
 
       - name: "create and activate venv"
         shell: cmd
         run: python3 -m venv .venv && .venv\Scripts\activate.bat
 
-      - name: Patch sources for nuitka build
+      - name: Create entry script for nuitka build
         shell: cmd
-        run: python3 scripts/ci/win/patch_sources.py
+        run: python3 scripts/ci/create_entry_script.py
 
       - name: "install nuitka"
         shell: cmd
@@ -118,6 +118,7 @@ jobs:
   release:
     name: Update Release
     needs: [build]
+    if: startsWith(github.ref_name, 'build-release')
     runs-on: ubuntu-latest
     permissions:
       contents: write

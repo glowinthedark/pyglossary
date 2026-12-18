@@ -76,7 +76,7 @@ class GeneralOptionsDialog(tk.Toplevel):
 		self.sqliteCheck.pack(side="left", padx=padx, expand=True, fill="x")
 		hbox.pack(side="top", pady=pady, expand=True, fill="both")
 		##
-		self.configParams = {
+		self.configParamDefaults = {
 			"save_info_json": False,
 			"lower": False,
 			"skip_resources": False,
@@ -84,9 +84,10 @@ class GeneralOptionsDialog(tk.Toplevel):
 			"enable_alts": True,
 			"cleanup": True,
 			"remove_html_all": True,
+			"extract_inline_html_images": False,
 		}
 		self.configCheckVars: dict[str, tk.IntVar] = {}
-		for param in self.configParams:
+		for param in self.configParamDefaults:
 			# hbox = ttk.Frame(self)
 			comment = configDefDict[param].comment
 			comment = comment.split("\n")[0]
@@ -122,9 +123,10 @@ class GeneralOptionsDialog(tk.Toplevel):
 	def updateWidgets(self) -> None:
 		config = self.ui.config
 		self.sortOptionsBox.updateWidgets()
+		self.sqliteCheckVar.set(int(self.getSQLite()))
 		self.sqliteCheck.configure(state=tk.NORMAL if self.getSQLite() else tk.DISABLED)
 		for param, checkVar in self.configCheckVars.items():
-			default = self.configParams[param]
+			default = self.configParamDefaults[param]
 			checkVar.set(config.get(param, default))
 
 	def applyChanges(self) -> None:
@@ -134,7 +136,11 @@ class GeneralOptionsDialog(tk.Toplevel):
 		convertOptions = self.ui.convertOptions
 		config = self.ui.config
 
-		convertOptions["sqlite"] = bool(self.sqliteCheckVar.get())
+		sqlite = bool(self.sqliteCheckVar.get())
+		if sqlite == config.get("auto_sqlite", True):
+			convertOptions.pop("sqlite", None)
+		else:
+			convertOptions["sqlite"] = sqlite
 
 		for param, checkVar in self.configCheckVars.items():
 			config[param] = bool(checkVar.get())

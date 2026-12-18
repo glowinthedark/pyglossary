@@ -57,7 +57,7 @@ Web interface
 | [Babylon BGL](./doc/p/babylon_bgl.md) | 🔢 | .bgl | ✅ | ✅ |
 | [CSV](./doc/p/csv.md) | 📝 | .csv | ✅ | ✅ |
 | [DICT.org / Dictd server](./doc/p/dict_org.md) | 📁 | (📝.index) | ✅ | ✅ |
-| [DICT.org / dictfmt source](./doc/p/dict_org_source.md) | 📝 | (.dtxt) | | ✅ |
+| [DICT.org / dictfmt source](./doc/p/dict_org_source.md) | 📝 | (.dtxt) | ✅ | ✅ |
 | [dictunformat output file](./doc/p/dictunformat.md) | 📝 | (.dictunformat) | ✅ | |
 | [DictionaryForMIDs](./doc/p/dicformids.md) | 📁 | (📁.mids) | ✅ | ✅ |
 | [DIKT JSON](./doc/p/dikt_json.md) | 📝 | (.json) | | ✅ |
@@ -65,7 +65,7 @@ Web interface
 | [FreeDict](./doc/p/freedict.md) | 📝 | .tei | ✅ | ❌ |
 | [Gettext Source](./doc/p/gettext_po.md) | 📝 | .po | ✅ | ✅ |
 | [HTML Directory (by file size)](./doc/p/html_dir.md) | 📁 | | ❌ | ✅ |
-| [JSON](./doc/p/json.md) | 📝 | .json | | ✅ |
+| [JSON](./doc/p/json.md) | 📝 | .json | ✅ | ✅ |
 | [Kobo E-Reader Dictionary](./doc/p/kobo.md) | 📦 | .kobo.zip | ❌ | ✅ |
 | [Kobo E-Reader Dictfile](./doc/p/kobo_dictfile.md) | 📝 | .df | ✅ | ✅ |
 | [Lingoes Source](./doc/p/lingoes_ldf.md) | 📝 | .ldf | ✅ | ✅ |
@@ -86,12 +86,11 @@ Web interface
 | [Almaany.com](./doc/p/almaany.md) (Arabic) | 🛢️ | .db | ✅ | ❌ |
 | [Dict.cc source](./doc/p/dict_cc_source.md) 🇩🇪 | 📝 | .tsv | ✅ | ❌ |
 | [Dict.cc](./doc/p/dict_cc.md) 🇩🇪 | 🛢️ | .db | ✅ | ❌ |
-| [DigitalNK](./doc/p/digitalnk.md) 🇰🇵 | 🛢️ | .db | ✅ | |
 | [EDICT2 (CEDICT)](./doc/p/edict2.md) 🇨🇳 | 📝 | (.u8) | ✅ | ❌ |
 | [EPWING](./doc/p/epwing.md) 🇯🇵 | 📁 | | ✅ | ❌ |
 | [JMDict](./doc/p/jmdict.md) 🇯🇵 | 📝 | | ✅ | ❌ |
 | [JMnedict](./doc/p/jmnedict.md) 🇯🇵 | 📝 | | ✅ | ❌ |
-| [WordNet](./doc/p/wordnet.md) 🇬🇧 | 📁 | | ✅ | ❌ |
+| [WordNet (Princeton)](./doc/p/wordnet.md) 🇬🇧 | 📁 | | ✅ | ❌ |
 | [WordFrequency.info](./doc/p/wordfrequency.md) 🇬🇧 | 📝 | .wordfrequency | ✅ | ❌ |
 | [@wordset dictionary](./doc/p/wordset.md) 🇬🇧 | 📁 | | ✅ | |
 | [Yomichan / Yomitan](./doc/p/yomichan.md) 🇯🇵 | 📦 | (.zip) | ✅ | ✅ |

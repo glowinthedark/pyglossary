@@ -35,6 +35,14 @@ __all__ = [
 log: Logger = logging.getLogger("pyglossary")
 
 
+def _comment_label(parent: wx.Window, text: str) -> wx.StaticText:
+	label = wx.StaticText(parent, label=text)
+	font = label.GetFont()
+	font.SetPointSize(max(font.GetPointSize() - 2, 1))
+	label.SetFont(font)
+	return label
+
+
 class OptionWxType(Protocol):
 	"""Option Wx Type."""
 
@@ -56,9 +64,14 @@ class BoolOptionWx:
 	def __init__(
 		self,
 		opt: Option,
-		parent: wx.Window,  # noqa: ARG002
+		parent: wx.Window,
 	) -> None:
-		self._box = wx.CheckBox(parent, label=f"{opt.displayName} ({opt.comment})")
+		self._widget = wx.Panel(parent)
+		lay = wx.BoxSizer(wx.VERTICAL)
+		self._box = wx.CheckBox(self._widget, label=opt.displayName)
+		lay.Add(self._box, 0)
+		lay.Add(_comment_label(self._widget, opt.comment), 0, wx.LEFT, 24)
+		self._widget.SetSizer(lay)
 
 	@property
 	def value(self) -> Any:
@@ -70,7 +83,7 @@ class BoolOptionWx:
 
 	@property
 	def widget(self) -> wx.Window:
-		return self._box
+		return self._widget
 
 
 class IntOptionWx:
@@ -83,10 +96,11 @@ class IntOptionWx:
 	) -> None:
 		assert isinstance(opt, IntOption)
 		w = wx.Panel(parent)
-		lay = wx.BoxSizer(wx.HORIZONTAL)
+		lay = wx.BoxSizer(wx.VERTICAL)
+		row = wx.BoxSizer(wx.HORIZONTAL)
 		minim = opt.minim if opt.minim is not None else 0
 		maxim = opt.maxim if opt.maxim is not None else 1_000_000_000
-		lay.Add(
+		row.Add(
 			wx.StaticText(w, label=f"{opt.displayName}: "), 0, wx.ALIGN_CENTER_VERTICAL
 		)
 		self._spin = wx.SpinCtrl(
@@ -95,10 +109,10 @@ class IntOptionWx:
 			max=int(maxim),
 			initial=int(minim),
 		)
-		lay.Add(self._spin, 0, wx.ALIGN_CENTER_VERTICAL)
-		lay.Add(
-			wx.StaticText(w, label=opt.comment), 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 6
-		)
+		self._spin.SetIncrement(opt.step)
+		row.Add(self._spin, 0, wx.ALIGN_CENTER_VERTICAL)
+		lay.Add(row, 0, wx.EXPAND)
+		lay.Add(_comment_label(w, opt.comment), 0, wx.LEFT, 24)
 		w.SetSizer(lay)
 		self._widget = w
 
@@ -124,27 +138,27 @@ class StrOptionWx:
 		parent: wx.Window,
 	) -> None:
 		self._opt = opt
-		self._combo: wx.Choice | None = None
 		self._widget = wx.Panel(parent)
-		lay = wx.BoxSizer(wx.HORIZONTAL)
-		lay.Add(
-			wx.StaticText(self._widget, label=f"{opt.displayName} ({opt.comment}): "),
+		lay = wx.BoxSizer(wx.VERTICAL)
+		row = wx.BoxSizer(wx.HORIZONTAL)
+		row.Add(
+			wx.StaticText(self._widget, label=f"{opt.displayName}: "),
 			0,
 			wx.ALIGN_CENTER_VERTICAL,
 		)
-		self._edit = wx.TextCtrl(self._widget)
-		lay.Add(self._edit, 1, wx.EXPAND)
 		if opt.values:
-			combo = wx.Choice(self._widget, choices=list(opt.values))
-			combo.Bind(wx.EVT_CHOICE, self._on_combo)
-			self._combo = combo
-			lay.Add(combo, 0, wx.LEFT, 6)
+			self._edit = wx.ComboBox(
+				self._widget,
+				value="",
+				choices=list(opt.values),
+				style=wx.CB_DROPDOWN,
+			)
+		else:
+			self._edit = wx.TextCtrl(self._widget)
+		row.Add(self._edit, 1, wx.EXPAND)
+		lay.Add(row, 0, wx.EXPAND)
+		lay.Add(_comment_label(self._widget, opt.comment), 0, wx.LEFT, 24)
 		self._widget.SetSizer(lay)
-
-	def _on_combo(self, evt: wx.CommandEvent) -> None:
-		if self._combo is None:
-			return
-		self._edit.SetValue(self._combo.GetString(evt.GetSelection()))
 
 	@property
 	def value(self) -> Any:
@@ -152,12 +166,7 @@ class StrOptionWx:
 
 	@value.setter
 	def value(self, x: Any) -> None:
-		s = str(x)
-		self._edit.SetValue(s)
-		if self._combo:
-			idx = self._combo.FindString(s)
-			if idx != wx.NOT_FOUND:
-				self._combo.SetSelection(idx)
+		self._edit.SetValue(str(x))
 
 	@property
 	def widget(self) -> wx.Window:
@@ -181,17 +190,22 @@ class MultiLineStrOptionWx:
 		parent: wx.Window,
 	) -> None:
 		self._widget = wx.Panel(parent)
-		lay = wx.BoxSizer(wx.HORIZONTAL)
-		lay.Add(
-			wx.StaticText(
-				self._widget,
-				label=f"{opt.displayName}: {opt.comment} (escaped \\n\\t): ",
-			),
+		lay = wx.BoxSizer(wx.VERTICAL)
+		row = wx.BoxSizer(wx.HORIZONTAL)
+		row.Add(
+			wx.StaticText(self._widget, label=f"{opt.displayName}: "),
 			0,
 			wx.ALIGN_CENTER_VERTICAL,
 		)
 		self._edit = wx.TextCtrl(self._widget)
-		lay.Add(self._edit, 1, wx.EXPAND)
+		row.Add(self._edit, 1, wx.EXPAND)
+		lay.Add(row, 0, wx.EXPAND)
+		lay.Add(
+			_comment_label(self._widget, f"{opt.comment} (escaped \\n\\t)"),
+			0,
+			wx.LEFT,
+			24,
+		)
 		self._widget.SetSizer(lay)
 
 	@property
@@ -222,17 +236,20 @@ class LiteralEvalOptionWx:
 		parent: wx.Window,
 	) -> None:
 		self._widget = wx.Panel(parent)
-		lay = wx.BoxSizer(wx.HORIZONTAL)
-		lay.Add(
-			wx.StaticText(
-				self._widget,
-				label=f"{opt.displayName} ({opt.comment}, {self.typeHint}): ",
-			),
+		lay = wx.BoxSizer(wx.VERTICAL)
+		row = wx.BoxSizer(wx.HORIZONTAL)
+		row.Add(
+			wx.StaticText(self._widget, label=f"{opt.displayName}: "),
 			0,
 			wx.ALIGN_CENTER_VERTICAL,
 		)
 		self._edit = wx.TextCtrl(self._widget)
-		lay.Add(self._edit, 1, wx.EXPAND)
+		row.Add(self._edit, 1, wx.EXPAND)
+		lay.Add(row, 0, wx.EXPAND)
+		comment = opt.comment
+		if self.typeHint:
+			comment = f"{comment} ({self.typeHint})"
+		lay.Add(_comment_label(self._widget, comment), 0, wx.LEFT, 24)
 		self._widget.SetSizer(lay)
 
 	@property
@@ -351,8 +368,8 @@ class FormatOptionsWxDialog(wx.Dialog):
 		panel = wx.Panel(self)
 		outer = wx.BoxSizer(wx.VERTICAL)
 
-		scroll = wx.ScrolledWindow(panel, style=wx.VSCROLL)
-		scroll.SetScrollRate(0, 10)
+		scroll = wx.ScrolledWindow(panel, style=wx.VSCROLL | wx.HSCROLL)
+		scroll.SetScrollRate(10, 10)
 		holder = wx.Panel(scroll)
 		v = wx.BoxSizer(wx.VERTICAL)
 		self.options_map = self.kind_formats_options[kind][format_name]
@@ -371,6 +388,7 @@ class FormatOptionsWxDialog(wx.Dialog):
 			v.Add(w.widget, 0, wx.ALL | wx.EXPAND, 4)
 			self._widgets[opt_name] = w
 		holder.SetSizer(v)
+		holder.Fit()
 		scroll_sizer = wx.BoxSizer(wx.VERTICAL)
 		scroll_sizer.Add(holder, 1, wx.EXPAND)
 		scroll.SetSizer(scroll_sizer)
@@ -385,7 +403,15 @@ class FormatOptionsWxDialog(wx.Dialog):
 		btns.Realize()
 		outer.Add(btns, 0, wx.ALL | wx.EXPAND, 4)
 		panel.SetSizer(outer)
+
+		self._fit_to_options(holder.GetBestSize())
 		self.Bind(wx.EVT_BUTTON, self._on_ok, ok_btn)
+
+	def _fit_to_options(self, content_size: wx.Size) -> None:
+		screen_w, screen_h = wx.DisplaySize()
+		width = min(max(560, content_size.width + 40), screen_w - 100)
+		height = min(max(360, content_size.height + 80), screen_h - 100)
+		self.SetSize((width, height))
 
 	def _on_ok(self, _evt: wx.CommandEvent) -> None:
 		for opt_name, widget in self._widgets.items():

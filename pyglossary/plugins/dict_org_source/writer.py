@@ -21,6 +21,14 @@ __all__ = ["Writer"]
 class Writer:
 	"""Write glossary files in DICT.org source format."""
 
+	defiFormats = {
+		"m": "m",
+		"h": "mh",
+		"x": "mx",
+		"b": "",  # dropped
+	}
+
+	_encoding: str = "utf-8"
 	_remove_html_all: bool = True
 
 	def __init__(self, glos: WriterGlossaryType) -> None:
@@ -50,4 +58,5 @@ class Writer:
 			filename=self._filename,
 			defiEscapeFunc=self._defiEscapeFunc,
 			ext=".dtxt",
+			encoding=self._encoding,
 		)

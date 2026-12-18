@@ -33,42 +33,47 @@ class GeneralOptionsWxDialog(wx.Dialog):
 	"""General Options Wx Dialog."""
 
 	def __init__(self, ui: UI, parent: wx.Window | None) -> None:
-		super().__init__(parent, title="General Options", size=(480, 420))
+		super().__init__(parent, title="General Options")
 		self._ui = ui
 		panel = wx.Panel(self)
+		outer = wx.BoxSizer(wx.VERTICAL)
+
+		scroll = wx.ScrolledWindow(panel, style=wx.VSCROLL | wx.HSCROLL)
+		scroll.SetScrollRate(10, 10)
+		holder = wx.Panel(scroll)
 		lay = wx.BoxSizer(wx.VERTICAL)
 
 		sort_row = wx.BoxSizer(wx.HORIZONTAL)
-		self._sort_check = wx.CheckBox(panel, label="Sort entries by")
-		self._sort_combo = wx.Choice(panel, choices=SORT_KEY_DESC_LIST)
+		self._sort_check = wx.CheckBox(holder, label="Sort entries by")
+		self._sort_combo = wx.Choice(holder, choices=SORT_KEY_DESC_LIST)
 		sort_row.Add(self._sort_check, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
 		sort_row.Add(self._sort_combo, 1, wx.EXPAND)
 		lay.Add(sort_row, 0, wx.ALL | wx.EXPAND, 4)
 		self._sort_check.Bind(wx.EVT_CHECKBOX, self._on_sort_toggle)
 
 		enc_row = wx.BoxSizer(wx.HORIZONTAL)
-		self._enc_check = wx.CheckBox(panel, label="Sort Encoding")
-		self._enc_edit = wx.TextCtrl(panel, value="utf-8", size=(120, -1))
+		self._enc_check = wx.CheckBox(holder, label="Sort Encoding")
+		self._enc_edit = wx.TextCtrl(holder, value="utf-8", size=(120, -1))
 		enc_row.Add(self._enc_check, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
 		enc_row.Add(self._enc_edit, 0, wx.EXPAND)
 		lay.Add(enc_row, 0, wx.ALL | wx.EXPAND, 4)
 
 		locale_row = wx.BoxSizer(wx.HORIZONTAL)
 		locale_row.Add(
-			wx.StaticText(panel, label="Sort Locale"),
+			wx.StaticText(holder, label="Sort Locale"),
 			0,
 			wx.ALIGN_CENTER_VERTICAL | wx.RIGHT,
 			6,
 		)
-		self._locale_e = wx.TextCtrl(panel)
+		self._locale_e = wx.TextCtrl(holder)
 		locale_row.Add(self._locale_e, 1, wx.EXPAND)
 		lay.Add(locale_row, 0, wx.ALL | wx.EXPAND, 4)
 
-		self._sqlite_chk = wx.CheckBox(panel, label="SQLite mode")
+		self._sqlite_chk = wx.CheckBox(holder, label="SQLite mode")
 		lay.Add(self._sqlite_chk, 0, wx.ALL, 4)
 
 		self._cfg_checks: dict[str, wx.CheckBox] = {}
-		self.config_params_defaults = {
+		self.configParamDefaults = {
 			"save_info_json": False,
 			"lower": False,
 			"skip_resources": False,
@@ -76,12 +81,22 @@ class GeneralOptionsWxDialog(wx.Dialog):
 			"enable_alts": True,
 			"cleanup": True,
 			"remove_html_all": True,
+			"extract_inline_html_images": False,
 		}
-		for param in self.config_params_defaults:
+		for param in self.configParamDefaults:
 			txt = configDefDict[param].comment.split("\n")[0]
-			cb = wx.CheckBox(panel, label=txt)
+			cb = wx.CheckBox(holder, label=txt)
 			self._cfg_checks[param] = cb
 			lay.Add(cb, 0, wx.ALL, 4)
+
+		holder.SetSizer(lay)
+		holder.Fit()
+		scroll_sizer = wx.BoxSizer(wx.VERTICAL)
+		scroll_sizer.Add(holder, 1, wx.EXPAND)
+		scroll.SetSizer(scroll_sizer)
+		scroll.FitInside()
+		scroll.SetMinSize(holder.GetBestSize())
+		outer.Add(scroll, 1, wx.ALL | wx.EXPAND, 4)
 
 		btns = wx.StdDialogButtonSizer()
 		ok_btn = wx.Button(panel, wx.ID_OK)
@@ -89,8 +104,11 @@ class GeneralOptionsWxDialog(wx.Dialog):
 		btns.AddButton(ok_btn)
 		btns.AddButton(cancel_btn)
 		btns.Realize()
-		lay.Add(btns, 0, wx.ALL | wx.EXPAND, 8)
-		panel.SetSizer(lay)
+		outer.Add(btns, 0, wx.ALL | wx.EXPAND, 4)
+		panel.SetSizer(outer)
+
+		panel.Fit()
+		self.Fit()
 		self.Bind(wx.EVT_BUTTON, self._on_ok, ok_btn)
 		self._load_from_ui()
 
@@ -125,6 +143,7 @@ class GeneralOptionsWxDialog(wx.Dialog):
 			if idx != wx.NOT_FOUND:
 				self._sort_combo.SetSelection(idx)
 		self._locale_e.SetValue(locale_txt)
+		self._sqlite_chk.SetValue(self._get_sqlite_allowed())
 		self._sqlite_chk.Enable(self._get_sqlite_allowed())
 		if "sortEncoding" in co:
 			self._enc_check.SetValue(True)
@@ -134,12 +153,16 @@ class GeneralOptionsWxDialog(wx.Dialog):
 			self._enc_edit.SetValue("utf-8")
 		cfg = self._ui.config
 		for param, cb in self._cfg_checks.items():
-			cb.SetValue(bool(cfg.get(param, self.config_params_defaults[param])))
+			cb.SetValue(bool(cfg.get(param, self.configParamDefaults[param])))
 
 	def _on_ok(self, _evt: wx.CommandEvent) -> None:
 		co = self._ui.convertOptions
 		cfg = self._ui.config
-		co["sqlite"] = bool(self._sqlite_chk.GetValue())
+		sqlite = bool(self._sqlite_chk.GetValue())
+		if sqlite == cfg.get("auto_sqlite", True):
+			co.pop("sqlite", None)
+		else:
+			co["sqlite"] = sqlite
 		if self._sort_check.GetValue():
 			desc = self._sort_combo.GetStringSelection()
 			name = SORT_KEY_NAME_BY_DESC[desc]

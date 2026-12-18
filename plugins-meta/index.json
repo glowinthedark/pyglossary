@@ -41,7 +41,10 @@
 				"class": "IntOption",
 				"type": "int",
 				"customValue": true,
-				"comment": "for file_size_approx, check every `[?]` entries"
+				"comment": "for file_size_approx, check every `[?]` entries",
+				"minim": 0,
+				"maxim": 10000000,
+				"step": 100
 			},
 			"separate_alternates": {
 				"class": "BoolOption",
@@ -489,17 +492,32 @@
 		],
 		"singleFile": true,
 		"optionsProp": {
+			"encoding": {
+				"class": "EncodingOption",
+				"type": "str",
+				"customValue": true,
+				"comment": "Encoding/charset"
+			},
 			"remove_html_all": {
 				"class": "BoolOption",
 				"type": "bool",
 				"comment": "Remove all HTML tags"
 			}
 		},
-		"canRead": false,
+		"canRead": true,
 		"canWrite": true,
+		"readOptions": {
+			"encoding": "utf-8"
+		},
 		"writeOptions": {
+			"encoding": "utf-8",
 			"remove_html_all": true
-		}
+		},
+		"readCompressions": [
+			"gz",
+			"bz2",
+			"lzma"
+		]
 	},
 	{
 		"module": "dictunformat",
@@ -535,18 +553,6 @@
 			"bz2",
 			"lzma"
 		]
-	},
-	{
-		"module": "digitalnk",
-		"lname": "digitalnk",
-		"name": "DigitalNK",
-		"description": "DigitalNK (SQLite3, N-Korean)",
-		"extensions": [],
-		"singleFile": true,
-		"optionsProp": {},
-		"canRead": true,
-		"canWrite": false,
-		"readOptions": {}
 	},
 	{
 		"module": "dikt_json",
@@ -654,7 +660,9 @@
 				"class": "IntOption",
 				"type": "int",
 				"customValue": true,
-				"comment": "Prefix length for grouping"
+				"comment": "Prefix length for grouping",
+				"minim": 1,
+				"maxim": 100
 			},
 			"compress": {
 				"class": "BoolOption",
@@ -770,7 +778,9 @@
 				"class": "IntOption",
 				"type": "int",
 				"customValue": true,
-				"comment": "Prefix length for grouping"
+				"comment": "Prefix length for grouping",
+				"minim": 1,
+				"maxim": 100
 			},
 			"kindlegen_path": {
 				"class": "StrOption",
@@ -907,7 +917,10 @@
 		"canWrite": false,
 		"sortOnWrite": "always",
 		"sortKeyName": "headword",
-		"readOptions": {}
+		"readOptions": {},
+		"readCompressions": [
+			"zip"
+		]
 	},
 	{
 		"module": "freedict",
@@ -983,7 +996,10 @@
 				"class": "IntOption",
 				"type": "int",
 				"customValue": true,
-				"comment": "Padding for examples (in px)"
+				"comment": "Padding for examples (in px)",
+				"minim": 0,
+				"maxim": 10000,
+				"step": 10
 			}
 		},
 		"canRead": true,
@@ -1063,7 +1079,10 @@
 				"class": "IntOption",
 				"type": "int",
 				"customValue": true,
-				"comment": "Maximum file size in bytes"
+				"comment": "Maximum file size in bytes",
+				"minim": 0,
+				"maxim": 10000000000,
+				"step": 1000000
 			},
 			"filename_format": {
 				"class": "StrOption",
@@ -1139,7 +1158,10 @@
 				"class": "IntOption",
 				"type": "int",
 				"customValue": true,
-				"comment": "Padding for examples (in px)"
+				"comment": "Padding for examples (in px)",
+				"minim": 0,
+				"maxim": 10000,
+				"step": 10
 			},
 			"translitation": {
 				"class": "BoolOption",
@@ -1216,14 +1238,23 @@
 				"comment": "add headwords title to beginning of definition"
 			}
 		},
-		"canRead": false,
+		"canRead": true,
 		"canWrite": true,
+		"readOptions": {
+			"encoding": "utf-8",
+			"resources": true
+		},
 		"writeOptions": {
 			"encoding": "utf-8",
 			"enable_info": true,
 			"resources": true,
 			"word_title": false
-		}
+		},
+		"readCompressions": [
+			"gz",
+			"bz2",
+			"lzma"
+		]
 	},
 	{
 		"module": "lingoes_ldf",
@@ -1926,7 +1957,7 @@
 		"module": "wordnet",
 		"lname": "wordnet",
 		"name": "Wordnet",
-		"description": "WordNet",
+		"description": "WordNet (Princeton)",
 		"extensions": [],
 		"singleFile": false,
 		"optionsProp": {
@@ -2045,7 +2076,10 @@
 				"class": "IntOption",
 				"type": "int",
 				"customValue": true,
-				"comment": "Padding for examples (in px)"
+				"comment": "Padding for examples (in px)",
+				"minim": 0,
+				"maxim": 10000,
+				"step": 10
 			},
 			"word_title": {
 				"class": "BoolOption",
@@ -2141,7 +2175,10 @@
 				"class": "IntOption",
 				"type": "int",
 				"customValue": true,
-				"comment": "Padding for examples (in px)"
+				"comment": "Padding for examples (in px)",
+				"minim": 0,
+				"maxim": 10000,
+				"step": 10
 			},
 			"word_title": {
 				"class": "BoolOption",
@@ -2218,7 +2255,10 @@
 				"class": "IntOption",
 				"type": "int",
 				"customValue": true,
-				"comment": "The number of terms in each term bank json file."
+				"comment": "The number of terms in each term bank json file.",
+				"minim": 0,
+				"maxim": 1000000,
+				"step": 1000
 			},
 			"term_from_headword_only": {
 				"class": "BoolOption",
